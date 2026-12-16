@@ -530,6 +530,10 @@ impl TranscriptionManager {
         model_id: &str,
         device_index: Option<usize>,
     ) -> Result<()> {
+        if crate::cloud_transcription::is_cloud_model(model_id) {
+            // Cloud transcription has no local weights; nothing to load.
+            return Ok(());
+        }
         let load_start = std::time::Instant::now();
         debug!("Starting to load model: {}", model_id);
 
@@ -697,6 +701,11 @@ impl TranscriptionManager {
     /// loading, and returns whether it did. Only a dictation sets
     /// `raise_notice`: file jobs and Settings report their own failures.
     pub fn initiate_model_load(&self, raise_notice: bool) -> bool {
+        let settings = get_settings(&self.app_handle);
+        if crate::cloud_transcription::is_cloud_model(&settings.selected_model) {
+            // Cloud transcription does not use the local engine.
+            return false;
+        }
         let mut is_loading = self.is_loading.lock().unwrap();
         if *is_loading {
             return false;
@@ -979,12 +988,20 @@ impl TranscriptionManager {
     /// Transcribe a whole clip in batch: a re-transcribed history entry, or
     /// a file from the CLI.
     pub fn transcribe(&self, audio: Vec<f32>) -> Result<String> {
+        let settings = get_settings(&self.app_handle);
+        if crate::cloud_transcription::is_cloud_model(&settings.selected_model) {
+            return Ok(crate::cloud_transcription::transcribe(&self.app_handle, audio)?.text);
+        }
         Ok(self.complete(Instant::now(), audio, None)?.text)
     }
 
     /// Transcribe a finished recording: what its live decode produced, or a
     /// batch run of the whole recording when there is no live result.
     pub fn transcribe_recording(&self, samples: Vec<f32>) -> Result<Transcription> {
+        let settings = get_settings(&self.app_handle);
+        if crate::cloud_transcription::is_cloud_model(&settings.selected_model) {
+            return crate::cloud_transcription::transcribe(&self.app_handle, samples);
+        }
         let started = Instant::now();
         let live = self.finalize_live(samples.len())?;
         self.complete(started, samples, live)

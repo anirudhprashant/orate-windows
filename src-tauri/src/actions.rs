@@ -16,7 +16,7 @@ use crate::utils::{
     self, show_processing_overlay, show_recording_overlay, show_transcribing_overlay,
 };
 use crate::TranscriptionCoordinator;
-use log::{debug, error, warn};
+use log::{debug, error, info, warn};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -291,7 +291,7 @@ async fn post_process_transcription(
     // Ask these providers to skip reasoning/thinking — post-processing rarely
     // benefits from it and it adds seconds of latency. llm_client picks the
     // field the endpoint understands and retries without it if rejected.
-    let disable_reasoning = matches!(provider.id.as_str(), "custom" | "openrouter");
+    let disable_reasoning = matches!(provider.id.as_str(), "custom" | "openrouter" | "groq");
 
     if provider.supports_structured_output {
         debug!("Using structured outputs for provider '{}'", provider.id);
@@ -414,11 +414,11 @@ async fn post_process_transcription(
     let processed_prompt = prompt.replace("${output}", transcription);
     debug!("Processed prompt length: {} chars", processed_prompt.len());
 
-    match crate::llm_client::send_chat_completion(
+    let mut result = match crate::llm_client::send_chat_completion(
         &provider,
         api_key,
         &model,
-        processed_prompt,
+        processed_prompt.clone(),
         disable_reasoning,
     )
     .await
@@ -430,17 +430,48 @@ async fn post_process_transcription(
                 provider.id,
                 content.len()
             );
-            PostProcessOutcome::Done(content)
+            Some(content)
         }
         Ok(None) => {
             error!("LLM API response has no content");
-            PostProcessOutcome::Failed
+            None
         }
         Err(e) => {
             error!(
-                "LLM post-processing failed for provider '{}': {}. Falling back to original transcription.",
-                provider.id,
-                e
+                "LLM post-processing failed for provider '{}': {}",
+                provider.id, e
+            );
+            None
+        }
+    };
+
+    // TuxSpeak's polish falls back to Gemini when Groq fails or returns no
+    // usable text; only then does it fall back to the raw transcription.
+    if result
+        .as_ref()
+        .map_or(true, |text| text.trim().is_empty())
+        && provider.id == "groq"
+    {
+        match crate::cloud_transcription::polish_with_gemini(&settings, processed_prompt).await {
+            Ok(text) => {
+                info!(
+                    "LLM post-processing succeeded with Gemini fallback. Output length: {} chars",
+                    text.len()
+                );
+                result = Some(text);
+            }
+            Err(e) => {
+                warn!("Gemini polish fallback failed: {}", e);
+            }
+        }
+    }
+
+    match result {
+        Some(content) if !content.trim().is_empty() => PostProcessOutcome::Done(content),
+        _ => {
+            error!(
+                "LLM post-processing failed for provider '{}'. Falling back to original transcription.",
+                provider.id
             );
             PostProcessOutcome::Failed
         }
@@ -526,7 +557,8 @@ impl ShortcutAction for TranscribeAction {
         let kickoff_started = Instant::now();
         // An empty selection has nothing to load; the check below says so.
         let selected_model = get_settings(app).selected_model;
-        let load_started = !selected_model.is_empty() && tm.initiate_model_load(true);
+        let is_cloud_model = crate::cloud_transcription::is_cloud_model(&selected_model);
+        let load_started = !is_cloud_model && !selected_model.is_empty() && tm.initiate_model_load(true);
         let rm_clone = Arc::clone(&rm);
         std::thread::spawn(move || {
             if let Err(e) = rm_clone.preload_vad() {
@@ -537,7 +569,7 @@ impl ShortcutAction for TranscribeAction {
 
         // Don't open the mic if nothing can transcribe the recording. A load
         // started above reports its own failure; one already running doesn't.
-        if !tm.is_model_loaded() {
+        if !is_cloud_model && !tm.is_model_loaded() {
             if selected_model.is_empty() {
                 warn!("Not starting recording: no model is selected");
                 tm.raise_no_model_selected();
@@ -1092,7 +1124,8 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
     map.insert(
         "transcribe".to_string(),
         Arc::new(TranscribeAction {
-            post_process: false,
+            // TuxSpeak always polishes every dictation.
+            post_process: true,
         }) as Arc<dyn ShortcutAction>,
     );
     map.insert(

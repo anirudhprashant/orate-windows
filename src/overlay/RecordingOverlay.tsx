@@ -113,19 +113,8 @@ const RecordingOverlay: React.FC = () => {
           setStreamText({ committed: "", tentative: "" });
         }
 
-        await syncLanguageFromSettings();
-        // The Live panel flows downward from a top overlay and upward from a
-        // bottom one; read the placement so the layout can flip to match.
-        try {
-          const settings = await commands.getAppSettings();
-          if (settings.status === "ok") {
-            setPosition(
-              settings.data.overlay_position === "top" ? "top" : "bottom",
-            );
-          }
-        } catch {
-          // Keep the previous/default placement if settings can't be read.
-        }
+        // Show on this tick — never wait on settings IPC or language sync, so
+        // the overlay lands the instant the shortcut fires.
         setState(overlayState);
         if (overlayState === "streaming") {
           setPhase("listening");
@@ -135,6 +124,23 @@ const RecordingOverlay: React.FC = () => {
           setSession((s) => s + 1); // remount the card fresh for this session
         }
         setIsVisible(true);
+
+        // Background refreshes: neither may delay the overlay appearing.
+        void syncLanguageFromSettings();
+        // The Live panel flows downward from a top overlay and upward from a
+        // bottom one; read the placement so the layout can flip to match.
+        commands
+          .getAppSettings()
+          .then((settings) => {
+            if (settings.status === "ok") {
+              setPosition(
+                settings.data.overlay_position === "top" ? "top" : "bottom",
+              );
+            }
+          })
+          .catch(() => {
+            // Keep the previous/default placement if settings can't be read.
+          });
       });
 
       const unlistenHide = await listen("hide-overlay", () => {

@@ -77,6 +77,13 @@ fn reasoning_disable_params(provider: &PostProcessProvider) -> ReasoningParams {
             }),
             ..Default::default()
         }
+    } else if provider.id == "groq" {
+        // Groq's gpt-oss-20b accepts low/medium/high, not "none"; TuxSpeak
+        // uses low for fast polishing.
+        ReasoningParams {
+            reasoning_effort: Some("low".to_string()),
+            ..Default::default()
+        }
     } else {
         ReasoningParams {
             reasoning_effort: Some("none".to_string()),

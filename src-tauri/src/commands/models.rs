@@ -169,6 +169,25 @@ pub fn switch_active_model(app: &AppHandle, model_id: &str) -> Result<(), String
         return Err(format!("Model not downloaded: {}", model_id));
     }
 
+    // Cloud transcription has no local weights to load; just persist the
+    // selection and tell the frontend.
+    if crate::cloud_transcription::is_cloud_model(model_id) {
+        let mut settings = get_settings(app);
+        settings.selected_model = model_id.to_string();
+        write_settings(app, settings);
+        let _ = app.emit(
+            "model-state-changed",
+            ModelStateEvent {
+                event_type: "selection_changed".to_string(),
+                model_id: Some(model_id.to_string()),
+                model_name: Some(model_info.name.clone()),
+                error: None,
+            },
+        );
+        log::info!("Model selection changed to cloud model {}.", model_id);
+        return Ok(());
+    }
+
     let settings = get_settings(app);
     let unload_timeout = settings.model_unload_timeout;
     let old_model = settings.selected_model.clone();

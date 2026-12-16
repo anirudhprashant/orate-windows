@@ -78,7 +78,7 @@
    morphs). */
 .ov-fade {
   opacity: 0;
-  transition: opacity 200ms ease-out;
+  transition: none;
 }
 .ov-fade.show {
   opacity: 1;
@@ -325,32 +325,31 @@
   justify-self: end;
 }
 .sdot {
-  width: 7px;
-  height: 7px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   flex: none;
   box-sizing: border-box;
-  transition:
-    background-color 180ms ease,
-    opacity 180ms ease;
+  background: #ff3b30;
+  transition: none;
+  animation: sdot-pulse 1.6s infinite;
 }
 .sdot.ready {
-  background: var(--s-accent);
+  background: #ff3b30;
   opacity: 1;
-  animation: sdot-pulse 1.9s infinite;
 }
-/* A quiet neutral dot while the host has not delivered its first sample yet. */
+/* Still the red recording dot while the host has not delivered its first
+   sample yet — only a little quieter, so the shortcut feels instant. */
 .sdot.arming {
-  background: var(--s-muted);
-  opacity: 0.45;
-  animation: none;
+  background: #ff3b30;
+  opacity: 0.7;
 }
 @keyframes sdot-pulse {
   0% {
-    box-shadow: 0 0 0 0 var(--s-accent-soft);
+    box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.45);
   }
   70% {
-    box-shadow: 0 0 0 7px transparent;
+    box-shadow: 0 0 0 8px transparent;
   }
 }
 .stimer {

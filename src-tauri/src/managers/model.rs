@@ -905,6 +905,34 @@ impl ModelManager {
         .map(String::from)
         .collect();
 
+        // TuxSpeak fork: hosted Groq Whisper. Marked as already available so
+        // the model picker offers it without a download; the transcription
+        // manager intercepts it before any local engine is loaded.
+        available_models.insert(
+            crate::cloud_transcription::GROQ_MODEL_ID.to_string(),
+            ModelInfo {
+                id: crate::cloud_transcription::GROQ_MODEL_ID.to_string(),
+                name: "Groq Whisper (Cloud)".to_string(),
+                description: "Cloud transcription with Groq whisper-large-v3-turbo. Needs a Groq API key."
+                    .to_string(),
+                filename: String::new(),
+                source: ModelSource::Local,
+                size_mb: 0,
+                is_downloaded: true,
+                is_downloading: false,
+                partial_size: 0,
+                accuracy_score: 0.90,
+                speed_score: 0.95,
+                supports_translation: true,
+                is_recommended: true,
+                supported_languages: whisper_languages.clone(),
+                supports_language_selection: true,
+                is_custom: false,
+                supports_streaming: false,
+                supports_language_detection: true,
+            },
+        );
+
         available_models.insert(
             "small".to_string(),
             ModelInfo {
@@ -1320,6 +1348,12 @@ impl ModelManager {
         let mut vanished_models: Vec<String> = Vec::new();
 
         for model in models.values_mut() {
+            if crate::cloud_transcription::is_cloud_model(&model.id) {
+                model.is_downloaded = true;
+                model.is_downloading = false;
+                model.partial_size = 0;
+                continue;
+            }
             if let ModelSource::HuggingFace { repo_id, revision } = &model.source {
                 // A models-dir copy counts too: mirror-fallback downloads land
                 // there, and it makes manual drop-ins of catalog files work.

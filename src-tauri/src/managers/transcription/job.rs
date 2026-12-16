@@ -49,6 +49,15 @@ impl TranscriptionManager {
             }));
         }
 
+        let settings = crate::settings::get_settings(&self.app_handle);
+        if crate::cloud_transcription::is_cloud_model(&settings.selected_model) {
+            control.progress(0, total);
+            let transcription =
+                crate::cloud_transcription::transcribe(&self.app_handle, audio)?;
+            control.progress(total, total);
+            return Ok(Some(transcription));
+        }
+
         self.touch_activity();
         self.initiate_model_load(false);
         // Read once: the model can't change until the job ends.
