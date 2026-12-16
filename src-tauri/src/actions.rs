@@ -257,7 +257,7 @@ async fn post_process_transcription(
         }
     };
 
-    let prompt = match settings
+    let mut prompt = match settings
         .post_process_prompts
         .iter()
         .find(|prompt| prompt.id == selected_prompt_id)
@@ -275,6 +275,15 @@ async fn post_process_transcription(
     if prompt.trim().is_empty() {
         debug!("Post-processing skipped because the selected prompt is empty");
         return PostProcessOutcome::Failed;
+    }
+
+    // Give the polish model the same personal glossary as the transcriber so
+    // names it still misheard get spelled the user's way without inventing
+    // terms that were not spoken.
+    if let Some(list) = crate::cloud_transcription::vocabulary_list(&settings.custom_words) {
+        prompt.push_str("\n\nUse these exact spellings for names and terms when they are spoken; do not add any of them if they were not said: ");
+        prompt.push_str(&list);
+        prompt.push('.');
     }
 
     debug!(

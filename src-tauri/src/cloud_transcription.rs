@@ -30,6 +30,38 @@ pub fn is_cloud_model(model_id: &str) -> bool {
     model_id == GROQ_MODEL_ID
 }
 
+/// Join the user's Custom Words into one comma-separated glossary list, capped
+/// so it fits comfortably in Whisper's prompt window. Shared with the polish
+/// step so the LLM sees the same names.
+pub fn vocabulary_list(words: &[String]) -> Option<String> {
+    const MAX_CHARS: usize = 600;
+    let mut out = String::new();
+    for word in words {
+        let word = word.trim();
+        if word.is_empty() || out.split(", ").any(|w| w == word) {
+            continue;
+        }
+        let extra = if out.is_empty() { 0 } else { 2 };
+        if out.len() + extra + word.len() > MAX_CHARS {
+            break;
+        }
+        if extra > 0 {
+            out.push_str(", ");
+        }
+        out.push_str(word);
+    }
+    if out.is_empty() {
+        None
+    } else {
+        Some(out)
+    }
+}
+
+fn vocabulary_prompt(settings: &AppSettings) -> Option<String> {
+    vocabulary_list(&settings.custom_words)
+        .map(|list| format!("Glossary of names and terms: {list}."))
+}
+
 /// The Groq API key lives in the existing Groq post-processing provider
 /// settings (`post_process_api_keys["groq"]`) so it only has to be entered
 /// once. `GROQ_API_KEY` in the environment is a convenience fallback.
@@ -97,6 +129,7 @@ pub fn transcribe(app: &AppHandle, samples: Vec<f32>) -> Result<Transcription> {
     }
 
     let language = settings.selected_language.clone();
+    let prompt = vocabulary_prompt(&settings);
     let sample_count = samples.len();
     let text = std::thread::spawn(move || -> Result<String> {
         tauri::async_runtime::block_on(async move {
@@ -111,6 +144,9 @@ pub fn transcribe(app: &AppHandle, samples: Vec<f32>) -> Result<Transcription> {
                 .text("model", stt_model_for(sample_count))
                 .text("response_format", "json")
                 .text("temperature", "0");
+            if let Some(prompt) = prompt {
+                form = form.text("prompt", prompt);
+            }
             let requested = language.trim();
             if !requested.is_empty() && requested != "auto" {
                 let code = requested
@@ -143,7 +179,11 @@ pub fn transcribe(app: &AppHandle, samples: Vec<f32>) -> Result<Transcription> {
             }
             let parsed: GroqResponse = serde_json::from_str(&body)
                 .context("Groq transcription returned an unexpected response")?;
-            Ok(parsed.text.unwrap_or_default().trim().to_string())
+            let raw = parsed.text.unwrap_or_default();
+            // The glossary goes in the Whisper prompt instead of fuzzy-correcting
+            // the transcript afterwards (phonetic matches could rewrite ordinary
+            // words, e.g. "cloud" into a name on the list).
+            Ok(crate::audio_toolkit::normalize_transcription_output(raw.trim()))
         })
     })
     .join()
