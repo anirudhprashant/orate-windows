@@ -217,15 +217,24 @@ fn gemini_api_key(settings: &AppSettings) -> Option<String> {
 
 /// Polish with Gemini when the Groq polish call fails, mirroring
 /// `xhisper-gemini`'s fallback order (Groq gpt-oss-20b, then Gemini, then raw).
-pub async fn polish_with_gemini(settings: &AppSettings, prompt: String) -> Result<String> {
+pub async fn polish_with_gemini(
+    settings: &AppSettings,
+    prompt: String,
+    system_instruction: Option<String>,
+) -> Result<String> {
     let api_key = gemini_api_key(settings)
         .ok_or_else(|| anyhow!("Gemini API key is not set"))?;
     let url = format!(
         "https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
     );
-    let body = serde_json::json!({
+    let mut body = serde_json::json!({
         "contents": [{ "parts": [{ "text": prompt }] }]
     });
+    if let Some(system) = system_instruction {
+        body["systemInstruction"] = serde_json::json!({
+            "parts": [{ "text": system }]
+        });
+    }
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
         .build()

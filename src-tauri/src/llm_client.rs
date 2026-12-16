@@ -152,6 +152,8 @@ const ANTHROPIC_MAX_TOKENS: u32 = 4096;
 struct AnthropicMessagesRequest {
     model: String,
     max_tokens: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    system: Option<String>,
     messages: Vec<ChatMessage>,
 }
 
@@ -415,10 +417,11 @@ pub async fn send_chat_completion(
     api_key: String,
     model: &str,
     prompt: String,
+    system_prompt: Option<String>,
     disable_reasoning: bool,
 ) -> Result<Option<String>, String> {
     if provider.api_format == PostProcessApiFormat::Anthropic {
-        return send_anthropic_message(provider, api_key, model, prompt).await;
+        return send_anthropic_message(provider, api_key, model, prompt, system_prompt).await;
     }
 
     send_chat_completion_with_schema(
@@ -426,7 +429,7 @@ pub async fn send_chat_completion(
         api_key,
         model,
         prompt,
-        None,
+        system_prompt,
         None,
         disable_reasoning,
     )
@@ -596,6 +599,7 @@ async fn send_anthropic_message(
     api_key: String,
     model: &str,
     prompt: String,
+    system_prompt: Option<String>,
 ) -> Result<Option<String>, String> {
     let url = format!("{}/messages", provider.base_url.trim_end_matches('/'));
 
@@ -607,6 +611,7 @@ async fn send_anthropic_message(
     let request_body = AnthropicMessagesRequest {
         model: model.to_string(),
         max_tokens: ANTHROPIC_MAX_TOKENS,
+        system: system_prompt,
         messages: vec![ChatMessage {
             role: "user".to_string(),
             content: prompt,
@@ -979,6 +984,7 @@ mod tests {
         let request = AnthropicMessagesRequest {
             model: "claude-haiku".to_string(),
             max_tokens: ANTHROPIC_MAX_TOKENS,
+            system: None,
             messages: vec![ChatMessage {
                 role: "user".to_string(),
                 content: "hi".to_string(),
@@ -1015,6 +1021,7 @@ mod tests {
             "key".to_string(),
             "claude-haiku",
             "raw text".to_string(),
+            None,
             true,
         )
         .await;
@@ -1033,6 +1040,7 @@ mod tests {
             "key".to_string(),
             "test-model",
             "raw text".to_string(),
+            None,
             false,
         )
         .await;
@@ -1051,6 +1059,7 @@ mod tests {
             "key".to_string(),
             "claude-haiku",
             "raw text".to_string(),
+            None,
             true,
         )
         .await;

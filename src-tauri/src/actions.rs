@@ -257,7 +257,7 @@ async fn post_process_transcription(
         }
     };
 
-    let mut prompt = match settings
+    let prompt = match settings
         .post_process_prompts
         .iter()
         .find(|prompt| prompt.id == selected_prompt_id)
@@ -277,13 +277,24 @@ async fn post_process_transcription(
         return PostProcessOutcome::Failed;
     }
 
-    // Give the polish model the same personal glossary as the transcriber so
-    // names it still misheard get spelled the user's way without inventing
-    // terms that were not spoken.
-    if let Some(list) = crate::cloud_transcription::vocabulary_list(&settings.custom_words) {
-        prompt.push_str("\n\nUse these exact spellings for names and terms when they are spoken; do not add any of them if they were not said: ");
-        prompt.push_str(&list);
-        prompt.push('.');
+    // Same personal glossary as the transcriber. It goes in the instruction
+    // part of the prompt, never after the dictated text (a small model will
+    // otherwise echo the trailing instruction back into the pasted output).
+    let vocabulary_instruction = crate::cloud_transcription::vocabulary_list(&settings.custom_words)
+        .map(|list| {
+            format!(
+                "Preferred spelling for names and terms (replace misheard similar-sounding words): {list}. Never add a term that was not spoken."
+            )
+        });
+
+    // Instructions go in the system message and the raw transcript alone is the
+    // user message. Keeping the glossary out of the user text stops small models
+    // from echoing the glossary/instructions back into the pasted result, and
+    // lets them correct phonetic mishearings such as "latency" -> "Latitude".
+    let mut system_prompt = build_system_prompt(&prompt);
+    if let Some(vocab) = &vocabulary_instruction {
+        system_prompt.push_str("\n\n");
+        system_prompt.push_str(vocab);
     }
 
     debug!(
@@ -305,7 +316,6 @@ async fn post_process_transcription(
     if provider.supports_structured_output {
         debug!("Using structured outputs for provider '{}'", provider.id);
 
-        let system_prompt = build_system_prompt(&prompt);
         let user_content = transcription.to_string();
 
         // Handle Apple Intelligence separately since it uses native Swift APIs
@@ -370,7 +380,7 @@ async fn post_process_transcription(
             api_key.clone(),
             &model,
             user_content,
-            Some(system_prompt),
+            Some(system_prompt.clone()),
             Some(json_schema),
             disable_reasoning,
         )
@@ -419,15 +429,19 @@ async fn post_process_transcription(
         }
     }
 
-    // Legacy mode: Replace ${output} variable in the prompt with the actual text
-    let processed_prompt = prompt.replace("${output}", transcription);
-    debug!("Processed prompt length: {} chars", processed_prompt.len());
+    let user_content = transcription.to_string();
+    debug!(
+        "Post-processing prompt: {} system chars, {} transcript chars",
+        system_prompt.len(),
+        user_content.len()
+    );
 
     let mut result = match crate::llm_client::send_chat_completion(
         &provider,
         api_key,
         &model,
-        processed_prompt.clone(),
+        user_content.clone(),
+        Some(system_prompt.clone()),
         disable_reasoning,
     )
     .await
@@ -461,7 +475,13 @@ async fn post_process_transcription(
         .map_or(true, |text| text.trim().is_empty())
         && provider.id == "groq"
     {
-        match crate::cloud_transcription::polish_with_gemini(&settings, processed_prompt).await {
+        match crate::cloud_transcription::polish_with_gemini(
+            &settings,
+            user_content,
+            Some(system_prompt),
+        )
+        .await
+        {
             Ok(text) => {
                 info!(
                     "LLM post-processing succeeded with Gemini fallback. Output length: {} chars",
