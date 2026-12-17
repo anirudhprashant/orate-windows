@@ -142,7 +142,7 @@ winreg = "0.55"
 # signtool verify entirely. CI pins -DGGML_NATIVE=OFF (see build.yml) so the
 # static build targets a portable ARM baseline, not the build runner's CPU.
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
-# TuxSpeak fork: transcription defaults to Groq cloud, so ship the static
+# Orate fork: transcription defaults to Groq cloud, so ship the static
 # CPU-only engine. That avoids the Vulkan SDK / dynamic-backend build and its
 # shader toolchain; local models still work on CPU.
 transcribe-cpp = { version = "0.6.0", default-features = false }

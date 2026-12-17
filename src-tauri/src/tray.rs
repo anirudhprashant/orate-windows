@@ -616,9 +616,9 @@ pub fn tray_tooltip() -> String {
 
 fn version_label() -> String {
     if cfg!(debug_assertions) {
-        format!("TuxSpeak v{} (Dev)", env!("CARGO_PKG_VERSION"))
+        format!("Orate v{} (Dev)", env!("CARGO_PKG_VERSION"))
     } else {
-        format!("TuxSpeak v{}", env!("CARGO_PKG_VERSION"))
+        format!("Orate v{}", env!("CARGO_PKG_VERSION"))
     }
 }
 

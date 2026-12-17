@@ -468,7 +468,7 @@ async fn post_process_transcription(
         }
     };
 
-    // TuxSpeak's polish falls back to Gemini when Groq fails or returns no
+    // Orate's polish falls back to Gemini when Groq fails or returns no
     // usable text; only then does it fall back to the raw transcription.
     if result
         .as_ref()
@@ -1153,7 +1153,7 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
     map.insert(
         "transcribe".to_string(),
         Arc::new(TranscribeAction {
-            // TuxSpeak always polishes every dictation.
+            // Orate always polishes every dictation.
             post_process: true,
         }) as Arc<dyn ShortcutAction>,
     );

@@ -1,6 +1,6 @@
 //! Groq cloud transcription.
 //!
-//! TuxSpeak's Windows port transcribes with Groq's hosted
+//! Orate's Windows port transcribes with Groq's hosted
 //! `whisper-large-v3-turbo` (falling back to `whisper-large-v3` for very long
 //! recordings), polished afterwards by the LLM post-processing step. Handy's
 //! transcription pipeline is local-model only, so a cloud "model" is offered

@@ -605,7 +605,7 @@ fn default_autostart_enabled() -> bool {
 }
 
 fn default_update_checks_enabled() -> bool {
-    // TuxSpeak fork: don't poll upstream Handy releases.
+    // Orate fork: don't poll upstream Handy releases.
     false
 }
 
@@ -712,7 +712,7 @@ fn default_theme() -> Theme {
 }
 
 fn default_post_process_enabled() -> bool {
-    // TuxSpeak always polishes dictation.
+    // Orate always polishes dictation.
     true
 }
 
@@ -863,7 +863,7 @@ fn default_post_process_prompts() -> Vec<LLMPrompt> {
     vec![LLMPrompt {
         id: "default_improve_transcriptions".to_string(),
         name: "Improve Transcriptions".to_string(),
-        // Matches TuxSpeak's xhisper-gemini polish prompt.
+        // Matches Orate's xhisper-gemini polish prompt.
         prompt: "Fix any obvious spelling, grammar, or transcription errors in this dictated text. Do NOT rephrase, restructure sentences, or change the tone. Preserve the original wording as much as possible. Only fix things that are clearly wrong. Return ONLY the corrected text, no explanations:\n\n${output}".to_string(),
     }]
 }

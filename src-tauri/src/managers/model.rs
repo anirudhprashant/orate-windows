@@ -905,7 +905,7 @@ impl ModelManager {
         .map(String::from)
         .collect();
 
-        // TuxSpeak fork: hosted Groq Whisper. Marked as already available so
+        // Orate fork: hosted Groq Whisper. Marked as already available so
         // the model picker offers it without a download; the transcription
         // manager intercepts it before any local engine is loaded.
         available_models.insert(
