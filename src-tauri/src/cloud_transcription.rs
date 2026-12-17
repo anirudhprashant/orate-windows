@@ -228,7 +228,8 @@ pub async fn polish_with_gemini(
         "https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
     );
     let mut body = serde_json::json!({
-        "contents": [{ "parts": [{ "text": prompt }] }]
+        "contents": [{ "parts": [{ "text": prompt }] }],
+        "generationConfig": { "temperature": 0 }
     });
     if let Some(system) = system_instruction {
         body["systemInstruction"] = serde_json::json!({

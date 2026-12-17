@@ -123,6 +123,8 @@ struct ChatCompletionRequest {
     messages: Vec<ChatMessage>,
     stream: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    temperature: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     response_format: Option<ResponseFormat>,
     #[serde(flatten)]
     reasoning: ReasoningParams,
@@ -503,6 +505,7 @@ pub async fn send_chat_completion_with_schema(
         model: model.to_string(),
         messages,
         stream: false,
+        temperature: Some(0.0),
         response_format,
         reasoning,
     };
@@ -780,6 +783,7 @@ mod tests {
                 content: "hi".to_string(),
             }],
             stream: false,
+            temperature: None,
             response_format: None,
             reasoning,
         };
